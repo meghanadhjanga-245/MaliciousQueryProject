@@ -1,0 +1,21 @@
+# Python virtual environment
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+
+# Large raw datasets (over 50MB, optional to exclude or keep)
+data/raw/*.csv
+*.csv
+
+# Logs & temp files
+*.log
+run_output*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Keep model weights if under GitHub limit (100MB)
+# models/*.pkl

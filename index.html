@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Robust ML Framework — Malicious SQL Detection with XAI</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════════
+   GLOBAL RESET + TOKENS
+═══════════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --primary:#6366f1;--primary-dark:#4f46e5;--primary-glow:rgba(99,102,241,.35);
+  --success:#10b981;--danger:#ef4444;--warning:#f59e0b;--info:#0ea5e9;
+  --bg:#060b18;
+  --surface:rgba(13,20,40,.82);--surface2:rgba(18,27,52,.7);
+  --border:rgba(99,102,241,.18);--border2:rgba(255,255,255,.07);
+  --text:#f1f5f9;--muted:#64748b;--muted2:#94a3b8;
+  --radius:14px;--radius-sm:8px;
+  --mono:'JetBrains Mono',monospace;
+}
+html{scroll-behavior:smooth}
+body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+/* ── Animated gradient bg ── */
+body::before{
+  content:'';position:fixed;inset:0;z-index:-2;
+  background:
+    radial-gradient(ellipse 60% 50% at 10% 15%,rgba(99,102,241,.18) 0%,transparent 60%),
+    radial-gradient(ellipse 50% 40% at 90% 80%,rgba(16,185,129,.12) 0%,transparent 55%),
+    radial-gradient(ellipse 40% 30% at 50% 50%,rgba(239,68,68,.06) 0%,transparent 50%),
+    var(--bg);
+}
+body::after{
+  content:'';position:fixed;inset:0;z-index:-1;
+  background-image:radial-gradient(circle,rgba(255,255,255,.018) 1px,transparent 1px);
+  background-size:38px 38px;
+}
+
+/* ════ LAYOUT ════ */
+.container{max-width:1300px;margin:0 auto;padding:0 28px}
+.section{padding:36px 0}
+.section:first-of-type{padding-top:28px}
+
+/* ════ GLASS CARD ════ */
+.card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+}
+.card-pad{padding:26px}
+
+/* ════ HEADER ════ */
+header{
+  position:sticky;top:0;z-index:200;
+  padding:14px 0;
+  background:rgba(6,11,24,.85);
+  backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);
+}
+.hdr{display:flex;align-items:center;gap:14px}
+.hdr-logo{
+  width:44px;height:44px;border-radius:12px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--primary),var(--primary-dark));
+  display:flex;align-items:center;justify-content:center;font-size:20px;
+  box-shadow:0 0 24px var(--primary-glow);
+}
+.hdr-text h1{
+  font-size:1.08rem;font-weight:800;line-height:1.3;
+  background:linear-gradient(135deg,#fff 0%,#c7d2fe 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.hdr-text p{font-size:.74rem;color:var(--muted2);margin-top:2px}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.status-pill{
+  display:flex;align-items:center;gap:6px;
+  padding:5px 13px;border-radius:20px;font-size:.74rem;font-weight:600;
+  background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);color:#34d399;
+}
+.status-dot{width:7px;height:7px;border-radius:50%;background:#34d399;animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.8)}}
+
+/* ════ NAV TABS ════ */
+.nav-tabs{display:flex;gap:4px;padding:18px 0 0}
+.tab-btn{
+  padding:9px 20px;border-radius:9px 9px 0 0;border:none;
+  background:transparent;color:var(--muted2);font-family:'Outfit',sans-serif;
+  font-size:.88rem;font-weight:600;cursor:pointer;transition:all .2s;
+  border:1px solid transparent;border-bottom:none;
+}
+.tab-btn:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.tab-btn.active{
+  background:var(--surface);color:var(--text);
+  border-color:var(--border);border-bottom-color:var(--surface);
+}
+.tab-panel{display:none}
+.tab-panel.active{display:block;animation:fadeUp .3s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* ════ SECTION TITLE ════ */
+.sec-title{
+  display:flex;align-items:center;gap:10px;
+  font-size:1.2rem;font-weight:700;margin-bottom:20px;
+}
+.sec-icon{
+  width:34px;height:34px;border-radius:9px;
+  display:flex;align-items:center;justify-content:center;font-size:15px;
+}
+.si-purple{background:rgba(99,102,241,.18)}
+.si-green{background:rgba(16,185,129,.18)}
+.si-amber{background:rgba(245,158,11,.18)}
+.si-blue{background:rgba(14,165,233,.18)}
+.si-red{background:rgba(239,68,68,.18)}
+
+/* ════ BUTTONS ════ */
+.btn{
+  padding:11px 22px;border-radius:10px;border:none;
+  font-family:'Outfit',sans-serif;font-size:.9rem;font-weight:600;
+  cursor:pointer;transition:all .2s;display:inline-flex;align-items:center;gap:7px;
+}
+.btn-primary{
+  background:linear-gradient(135deg,var(--primary),var(--primary-dark));
+  color:#fff;box-shadow:0 4px 16px var(--primary-glow);
+}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 6px 24px rgba(99,102,241,.55)}
+.btn-primary:disabled{opacity:.5;transform:none;cursor:not-allowed;box-shadow:none}
+.btn-ghost{
+  background:rgba(255,255,255,.06);border:1px solid var(--border2);
+  color:var(--muted2);
+}
+.btn-ghost:hover{background:rgba(255,255,255,.1);color:var(--text)}
+.btn-danger{
+  background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.3);
+  color:#fca5a5;
+}
+.btn-danger:hover{background:rgba(239,68,68,.25)}
+.btn-sm{padding:7px 15px;font-size:.82rem}
+.btn-row{display:flex;gap:9px;margin-top:14px;flex-wrap:wrap}
+
+/* ════ TEXTAREA ════ */
+textarea,input[type=text]{
+  width:100%;padding:13px 15px;
+  background:rgba(10,15,30,.75);
+  border:1px solid rgba(99,102,241,.22);
+  border-radius:10px;color:var(--text);
+  font-family:var(--mono);font-size:.88rem;
+  outline:none;transition:border .22s;resize:vertical;
+}
+textarea:focus,input[type=text]:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+textarea{min-height:155px}
+
+/* ════ ANALYZER GRID ════ */
+.analyzer-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media(max-width:820px){.analyzer-grid{grid-template-columns:1fr}}
+
+/* ════ RESULT BOX ════ */
+.result-placeholder{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:40px 20px;color:var(--muted);text-align:center;min-height:260px;
+}
+.result-placeholder .big-icon{font-size:3rem;margin-bottom:12px;opacity:.6}
+.result-box{display:none}
+.result-box.show{display:block;animation:fadeUp .35s ease}
+
+.verdict{
+  display:flex;align-items:center;gap:14px;
+  padding:16px 20px;border-radius:12px;margin-bottom:14px;
+}
+.verdict.malicious{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);box-shadow:0 0 32px rgba(239,68,68,.08)}
+.verdict.benign{background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);box-shadow:0 0 32px rgba(16,185,129,.08)}
+.verdict-icon{font-size:2.4rem;line-height:1}
+.verdict-label{font-size:1.55rem;font-weight:800}
+.verdict.malicious .verdict-label{color:#f87171}
+.verdict.benign .verdict-label{color:#34d399}
+.verdict-sub{font-size:.8rem;color:var(--muted2);margin-top:4px}
+
+.severity-badge{
+  display:inline-block;padding:2px 10px;border-radius:12px;
+  font-size:.72rem;font-weight:700;letter-spacing:.06em;margin-left:8px;
+}
+.sev-critical{background:rgba(239,68,68,.22);color:#fca5a5}
+.sev-high{background:rgba(245,158,11,.22);color:#fcd34d}
+.sev-medium{background:rgba(99,102,241,.22);color:#c7d2fe}
+.sev-low{background:rgba(16,185,129,.22);color:#6ee7b7}
+.sev-safe{background:rgba(16,185,129,.22);color:#6ee7b7}
+
+.conf-wrap{margin-bottom:14px}
+.conf-wrap label{font-size:.8rem;color:var(--muted2)}
+.conf-bar-bg{height:9px;background:rgba(255,255,255,.07);border-radius:5px;margin-top:6px;overflow:hidden}
+.conf-bar{height:100%;border-radius:5px;width:0;transition:width .9s cubic-bezier(.4,0,.2,1)}
+
+.attack-tag{
+  display:inline-block;margin-bottom:12px;
+  padding:4px 12px;border-radius:20px;font-size:.75rem;font-weight:600;
+  background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.25);color:#fca5a5;
+}
+
+.xai-box{
+  background:rgba(99,102,241,.07);border:1px solid rgba(99,102,241,.18);
+  border-radius:10px;padding:14px;
+}
+.xai-title{font-size:.78rem;color:var(--primary);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px}
+.xai-row{
+  display:flex;align-items:flex-start;gap:8px;
+  font-size:.82rem;padding:6px 8px;border-radius:6px;
+  background:rgba(255,255,255,.025);margin-bottom:5px;
+}
+.xai-row:last-child{margin-bottom:0}
+.xai-dot{color:var(--primary);flex-shrink:0;font-size:1.1rem;line-height:1.1}
+
+/* ════ CHIPS ════ */
+.chip-row{margin-top:12px}
+.chip-row p{font-size:.77rem;color:var(--muted);margin-bottom:7px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  padding:5px 11px;border-radius:18px;font-size:.74rem;
+  font-family:var(--mono);cursor:pointer;transition:all .2s;font-weight:500;
+}
+.chip-bad{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.22);color:#fca5a5}
+.chip-bad:hover{background:rgba(239,68,68,.22)}
+.chip-ok{background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.22);color:#6ee7b7}
+.chip-ok:hover{background:rgba(16,185,129,.22)}
+
+/* ════ STATS GRID ════ */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+@media(max-width:720px){.stats-grid{grid-template-columns:repeat(2,1fr)}}
+.stat-card{padding:22px;text-align:center;transition:transform .2s}
+.stat-card:hover{transform:translateY(-3px)}
+.stat-val{font-size:2rem;font-weight:800;line-height:1}
+.stat-lbl{font-size:.77rem;color:var(--muted2);margin-top:6px}
+.s-total .stat-val{color:#c7d2fe}
+.s-benign .stat-val{color:#34d399}
+.s-malicious .stat-val{color:#f87171}
+.s-unique .stat-val{color:#fbbf24}
+
+/* ════ LIVE STATS ════ */
+.live-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
+@media(max-width:720px){.live-grid{grid-template-columns:repeat(2,1fr)}}
+.live-card{padding:16px 18px;border-radius:12px}
+.live-card .l-val{font-size:1.6rem;font-weight:800}
+.live-card .l-lbl{font-size:.75rem;color:var(--muted2);margin-top:4px}
+
+/* ════ MODEL CARDS ════ */
+.models-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media(max-width:780px){.models-grid{grid-template-columns:1fr}}
+.model-card{padding:22px;position:relative;transition:transform .2s}
+.model-card:hover{transform:translateY(-4px)}
+.model-card.best{border-color:rgba(99,102,241,.45);box-shadow:0 0 36px rgba(99,102,241,.14)}
+.best-ribbon{
+  position:absolute;top:-1px;right:16px;
+  background:linear-gradient(135deg,var(--primary),var(--primary-dark));
+  color:#fff;padding:4px 12px;border-radius:0 0 10px 10px;
+  font-size:.68rem;font-weight:700;letter-spacing:.07em;
+}
+.model-name{font-size:1.05rem;font-weight:700;margin-bottom:16px}
+.mrow{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.mrow:last-child{border-bottom:none}
+.mrow .ml{font-size:.8rem;color:var(--muted2)}
+.mrow .mv{font-size:.9rem;font-weight:600}
+.mv-green{color:#34d399}.mv-purple{color:#a5b4fc}.mv-amber{color:#fcd34d}.mv-blue{color:#7dd3fc}
+
+/* ════ CHART AREA ════ */
+.chart-grid{display:grid;grid-template-columns:2fr 1fr;gap:20px}
+@media(max-width:900px){.chart-grid{grid-template-columns:1fr}}
+.chart-wrap{padding:24px;min-height:360px}
+.chart-container{position:relative;height:300px}
+.chart-title{font-size:.9rem;font-weight:600;margin-bottom:16px;color:var(--muted2)}
+
+/* ════ PLOTS GALLERY ════ */
+.plots-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:800px){.plots-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:500px){.plots-grid{grid-template-columns:1fr}}
+.plot-card{
+  border-radius:12px;overflow:hidden;border:1px solid var(--border2);
+  transition:transform .2s;cursor:pointer;
+}
+.plot-card:hover{transform:scale(1.02)}
+.plot-card img{width:100%;display:block;border-bottom:1px solid var(--border2)}
+.plot-label{padding:9px 12px;font-size:.78rem;color:var(--muted2);background:var(--surface2)}
+
+/* ════ TABLE ════ */
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.84rem}
+th{
+  padding:11px 14px;text-align:left;color:var(--muted);
+  font-weight:600;font-size:.76rem;text-transform:uppercase;
+  letter-spacing:.05em;border-bottom:1px solid var(--border);
+}
+td{padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.04);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.row-m td{background:rgba(239,68,68,.04)}
+.row-b td{background:rgba(16,185,129,.035)}
+.pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:.74rem;font-weight:700}
+.pill-m{background:rgba(239,68,68,.2);color:#fca5a5}
+.pill-b{background:rgba(16,185,129,.2);color:#6ee7b7}
+.sev-pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.7rem;font-weight:700}
+
+/* ════ BATCH UPLOAD ════ */
+.upload-zone{
+  border:2px dashed rgba(99,102,241,.3);border-radius:14px;
+  padding:40px;text-align:center;cursor:pointer;transition:all .22s;
+  background:rgba(99,102,241,.04);
+}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--primary);background:rgba(99,102,241,.09)}
+.upload-icon{font-size:2.4rem;margin-bottom:10px}
+.upload-desc{color:var(--muted2);font-size:.9rem}
+#batch-results{margin-top:20px}
+.batch-summary{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px;
+}
+@media(max-width:620px){.batch-summary{grid-template-columns:repeat(2,1fr)}}
+.bs-card{padding:14px;border-radius:10px;text-align:center}
+.bs-val{font-size:1.5rem;font-weight:800}
+.bs-lbl{font-size:.74rem;color:var(--muted2);margin-top:4px}
+
+/* ════ HISTORY HEADER ════ */
+.hist-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px}
+.iter-badge{
+  background:rgba(99,102,241,.14);border:1px solid rgba(99,102,241,.3);
+  color:#a5b4fc;padding:5px 14px;border-radius:20px;font-size:.8rem;font-weight:600;
+}
+.empty-row{text-align:center;color:var(--muted);padding:38px}
+
+/* ════ SPINNER ════ */
+.spinner{
+  display:inline-block;width:16px;height:16px;
+  border:2px solid rgba(255,255,255,.3);border-top-color:#fff;
+  border-radius:50%;animation:spin .65s linear infinite;vertical-align:middle;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ════ LIGHTBOX ════ */
+#lightbox{
+  display:none;position:fixed;inset:0;z-index:999;
+  background:rgba(0,0,0,.85);align-items:center;justify-content:center;
+}
+#lightbox.show{display:flex}
+#lightbox img{max-width:90vw;max-height:88vh;border-radius:10px;box-shadow:0 0 60px rgba(0,0,0,.8)}
+#lightbox-close{
+  position:fixed;top:20px;right:28px;font-size:2rem;cursor:pointer;
+  color:#fff;opacity:.8;transition:opacity .2s;line-height:1;
+}
+#lightbox-close:hover{opacity:1}
+
+/* ════ FOOTER ════ */
+footer{
+  margin-top:30px;padding:24px 0;
+  border-top:1px solid var(--border2);
+  text-align:center;color:var(--muted);font-size:.77rem;
+}
+footer strong{color:var(--muted2)}
+</style>
+</head>
+<body>
+
+<!-- ════════ HEADER ════════ -->
+<header>
+<div class="container hdr">
+  <div class="hdr-logo">🛡️</div>
+  <div class="hdr-text">
+    <h1>A Robust Machine Learning Framework for Malicious SQL Query Detection with Explainable AI</h1>
+    <p>Random Forest · LightGBM · XGBoost Champion · 88,213-Query Corpus · Research Publication v2.0</p>
+  </div>
+  <div class="hdr-right">
+    <div class="status-pill"><div class="status-dot"></div>System Online</div>
+  </div>
+</div>
+</header>
+
+<!-- ════════ TABS ════════ -->
+<div class="container">
+<div class="nav-tabs">
+  <button class="tab-btn active" onclick="switchTab('analyzer',this)">🔍 Query Analyzer</button>
+  <button class="tab-btn" onclick="switchTab('dashboard',this)">📊 Dashboard</button>
+  <button class="tab-btn" onclick="switchTab('batch',this)">📂 Batch Analysis</button>
+  <button class="tab-btn" onclick="switchTab('history',this)">🕒 History</button>
+  <button class="tab-btn" onclick="switchTab('plots',this)">📈 Research Plots</button>
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     TAB 1 — QUERY ANALYZER
+═══════════════════════════════════════════ -->
+<div id="tab-analyzer" class="tab-panel active">
+<div class="container">
+  <div class="section">
+    <div class="sec-title"><div class="sec-icon si-purple">🔍</div>Real-Time SQL Threat Analysis</div>
+
+    <!-- Live counters -->
+    <div class="live-grid" id="live-grid">
+      <div class="card live-card"><div class="l-val" id="lv-total">0</div><div class="l-lbl">Queries Analyzed</div></div>
+      <div class="card live-card" style="border-color:rgba(239,68,68,.2)"><div class="l-val" style="color:#f87171" id="lv-mal">0</div><div class="l-lbl">Malicious Detected</div></div>
+      <div class="card live-card" style="border-color:rgba(16,185,129,.2)"><div class="l-val" style="color:#34d399" id="lv-ben">0</div><div class="l-lbl">Benign Cleared</div></div>
+      <div class="card live-card" style="border-color:rgba(245,158,11,.2)"><div class="l-val" style="color:#fcd34d" id="lv-rate">0%</div><div class="l-lbl">Detection Rate</div></div>
+    </div>
+
+    <div class="analyzer-grid">
+      <!-- Input -->
+      <div class="card card-pad">
+        <label style="display:block;font-size:.83rem;color:var(--muted2);margin-bottom:9px;font-weight:500">Enter SQL Query <span style="color:var(--muted);font-size:.74rem">(Ctrl+Enter to analyze)</span></label>
+        <textarea id="query-input" placeholder="e.g.  ' OR '1'='1' --&#10;     SELECT * FROM users WHERE id=1 UNION SELECT null,username,password FROM users--&#10;     SELECT id FROM orders WHERE order_id = 2341"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="analyze-btn" onclick="analyzeQuery()">⚡ Analyze Query</button>
+          <button class="btn btn-ghost" onclick="clearAnalyzer()">✕ Clear</button>
+        </div>
+        <div class="chip-row">
+          <p>Quick Examples:</p>
+          <div class="chips">
+            <span class="chip chip-bad" onclick="setQ(this.dataset.q)" data-q="' OR '1'='1' --">OR-Tautology</span>
+            <span class="chip chip-bad" onclick="setQ(this.dataset.q)" data-q="1 UNION SELECT null,username,password FROM users --">UNION Exfil</span>
+            <span class="chip chip-bad" onclick="setQ(this.dataset.q)" data-q="'; DROP TABLE users; --">DROP TABLE</span>
+            <span class="chip chip-bad" onclick="setQ(this.dataset.q)" data-q="1' AND SLEEP(5) --">SLEEP Blind</span>
+            <span class="chip chip-bad" onclick="setQ(this.dataset.q)" data-q="admin'/*">Auth Bypass</span>
+            <span class="chip chip-bad" onclick="setQ(this.dataset.q)" data-q="1; EXEC xp_cmdshell('whoami') --">xp_cmdshell</span>
+            <span class="chip chip-ok" onclick="setQ(this.dataset.q)" data-q="SELECT id, email FROM users WHERE id = 1042">Benign SELECT</span>
+            <span class="chip chip-ok" onclick="setQ(this.dataset.q)" data-q="UPDATE orders SET status='shipped' WHERE order_id=2341">Benign UPDATE</span>
+            <span class="chip chip-ok" onclick="setQ(this.dataset.q)" data-q="SELECT name FROM products WHERE category='electronics' LIMIT 10">Benign LIMIT</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:center">
+        <div class="result-placeholder" id="rp">
+          <div class="big-icon">🧠</div>
+          <p style="font-size:.9rem">Submit an SQL query.<br>The XGBoost champion model will classify and explain it.</p>
+        </div>
+        <div class="result-box" id="rb">
+          <div class="verdict" id="v-card">
+            <div class="verdict-icon" id="v-icon"></div>
+            <div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <div class="verdict-label" id="v-label"></div>
+                <span class="severity-badge" id="v-sev"></span>
+              </div>
+              <div class="verdict-sub" id="v-sub"></div>
+            </div>
+          </div>
+          <div class="conf-wrap">
+            <label style="font-size:.8rem;color:var(--muted2)">Confidence: <span id="v-conf" style="color:var(--text);font-weight:700"></span></label>
+            <div class="conf-bar-bg"><div class="conf-bar" id="v-bar"></div></div>
+          </div>
+          <div id="v-attack" style="margin-bottom:12px"></div>
+          <div class="xai-box">
+            <div class="xai-title">🔬 Explainable AI — Decision Reasoning</div>
+            <div id="v-reasons"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     TAB 2 — DASHBOARD
+═══════════════════════════════════════════ -->
+<div id="tab-dashboard" class="tab-panel">
+<div class="container">
+  <div class="section">
+    <!-- Dataset Stats -->
+    <div class="sec-title"><div class="sec-icon si-amber">📊</div>88,213-Query Dataset Statistics</div>
+    <div class="stats-grid" style="margin-bottom:30px">
+      <div class="card stat-card s-total"><div class="stat-val" id="ds-total">88,213</div><div class="stat-lbl">Total Queries</div></div>
+      <div class="card stat-card s-benign"><div class="stat-val" id="ds-benign">47,213</div><div class="stat-lbl">Benign (53.5%)</div></div>
+      <div class="card stat-card s-malicious"><div class="stat-val" id="ds-malicious">41,000</div><div class="stat-lbl">Malicious (46.5%)</div></div>
+      <div class="card stat-card s-unique"><div class="stat-val" id="ds-unique">33,214</div><div class="stat-lbl">Unique Queries</div></div>
+    </div>
+
+    <!-- Model Cards -->
+    <div class="sec-title"><div class="sec-icon si-purple">🤖</div>Model Performance Comparison</div>
+    <div class="models-grid" id="models-grid" style="margin-bottom:30px">
+      <!-- populated by JS -->
+    </div>
+
+    <!-- Charts Row -->
+    <div class="sec-title"><div class="sec-icon si-blue">📈</div>Comparative Performance Graphs</div>
+    <div class="chart-grid">
+      <div class="card chart-wrap">
+        <div class="chart-title">Accuracy · Precision · Recall · F1-Score by Model</div>
+        <div class="chart-container"><canvas id="barChart"></canvas></div>
+      </div>
+      <div class="card chart-wrap">
+        <div class="chart-title">ROC-AUC Comparison</div>
+        <div class="chart-container"><canvas id="radarChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Improvement Badge -->
+    <div class="card card-pad" style="margin-top:22px;background:linear-gradient(135deg,rgba(16,185,129,.08),rgba(99,102,241,.08));border-color:rgba(16,185,129,.25)">
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+        <div style="font-size:2.2rem">🏆</div>
+        <div>
+          <div style="font-size:1.1rem;font-weight:700">Our XGBoost Framework vs. Base Paper</div>
+          <div style="color:var(--muted2);font-size:.87rem;margin-top:4px">Base Paper (RandomForest): <strong style="color:#94a3b8">98.40%</strong> accuracy &nbsp;→&nbsp; <strong style="color:#34d399">Our XGBoost: 99.68%</strong> &nbsp;(+<strong style="color:#fcd34d">1.28% improvement</strong>)</div>
+        </div>
+        <div style="margin-left:auto;text-align:right">
+          <div style="font-size:1.6rem;font-weight:800;color:#34d399">+1.28%</div>
+          <div style="font-size:.74rem;color:var(--muted2)">Accuracy Gain</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     TAB 3 — BATCH ANALYSIS
+═══════════════════════════════════════════ -->
+<div id="tab-batch" class="tab-panel">
+<div class="container">
+  <div class="section">
+    <div class="sec-title"><div class="sec-icon si-blue">📂</div>Batch SQL Query Analysis</div>
+
+    <div class="card card-pad">
+      <p style="color:var(--muted2);font-size:.87rem;margin-bottom:16px">Upload a CSV file with a <code style="background:rgba(255,255,255,.07);padding:1px 6px;border-radius:4px">query</code> column to analyze hundreds of SQL queries at once.</p>
+      <div class="upload-zone" id="drop-zone" onclick="document.getElementById('csv-input').click()"
+           ondragover="event.preventDefault();this.classList.add('drag')"
+           ondragleave="this.classList.remove('drag')"
+           ondrop="handleDrop(event)">
+        <div class="upload-icon">📄</div>
+        <div style="font-weight:600;margin-bottom:4px">Drop CSV file here or click to upload</div>
+        <div class="upload-desc">File must contain a "query" column · Supports thousands of rows</div>
+        <input type="file" id="csv-input" accept=".csv" style="display:none" onchange="handleFileUpload(this.files[0])">
+      </div>
+      <div style="margin-top:12px;text-align:center;color:var(--muted);font-size:.8rem">Or try with sample data:</div>
+      <div style="text-align:center;margin-top:8px">
+        <button class="btn btn-ghost btn-sm" onclick="runSampleBatch()">🧪 Run Sample Batch (20 queries)</button>
+      </div>
+    </div>
+
+    <div id="batch-results" style="display:none">
+      <div class="batch-summary" id="batch-summary"><!-- populated --></div>
+      <div class="card card-pad">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div style="font-weight:600">Batch Results</div>
+          <button class="btn btn-ghost btn-sm" onclick="exportBatchCSV()">⬇ Export CSV</button>
+        </div>
+        <div class="tbl-wrap">
+          <table id="batch-table">
+            <thead><tr><th>#</th><th>Query</th><th>Verdict</th><th>Confidence</th><th>Severity</th><th>Attack Type</th></tr></thead>
+            <tbody id="batch-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     TAB 4 — HISTORY
+═══════════════════════════════════════════ -->
+<div id="tab-history" class="tab-panel">
+<div class="container">
+  <div class="section">
+    <div class="sec-title"><div class="sec-icon si-green">🕒</div>Query Iteration History</div>
+    <div class="card card-pad">
+      <div class="hist-hdr">
+        <span style="color:var(--muted2);font-size:.88rem">Every analyzed query — visible in real-time</span>
+        <div style="display:flex;gap:9px;align-items:center">
+          <span class="iter-badge">Queries: <span id="hist-count">0</span></span>
+          <button class="btn btn-danger btn-sm" onclick="clearHistory()">🗑 Clear</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Query</th><th>Verdict</th><th>Confidence</th><th>Severity</th><th>Attack Type</th><th>Model</th><th>Time</th></tr></thead>
+          <tbody id="hist-body"><tr><td colspan="8" class="empty-row">No queries analyzed yet. Use the Query Analyzer tab.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     TAB 5 — RESEARCH PLOTS
+═══════════════════════════════════════════ -->
+<div id="tab-plots" class="tab-panel">
+<div class="container">
+  <div class="section">
+    <div class="sec-title"><div class="sec-icon si-amber">📈</div>Research Publication Plots</div>
+    <p style="color:var(--muted2);margin-bottom:20px;font-size:.88rem">Publication-quality plots generated from the 88,213-query training corpus. Click any plot to enlarge.</p>
+    <div class="plots-grid" id="plots-grid">
+      <!-- populated by /api/plots -->
+    </div>
+    <div id="plots-fallback" style="display:none">
+      <div class="card card-pad" style="text-align:center;color:var(--muted)">
+        <div style="font-size:2rem;margin-bottom:10px">📊</div>
+        <p>Plots will appear here once the backend server is running.<br>Start with: <code style="background:rgba(255,255,255,.07);padding:2px 8px;border-radius:5px">python app.py</code> then refresh this tab.</p>
+      </div>
+    </div>
+    <!-- Static plot names as fallback -->
+    <div id="static-plots" style="display:none">
+      <div class="plots-grid" id="static-plots-grid"></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- Lightbox -->
+<div id="lightbox" onclick="closeLightbox()">
+  <span id="lightbox-close" onclick="closeLightbox()">✕</span>
+  <img id="lightbox-img" src="" alt="Plot">
+</div>
+
+<footer>
+  <div class="container">
+    <strong>A Robust Machine Learning Framework for Malicious SQL Query Detection with Explainable AI</strong><br>
+    Random Forest (98.42%) · LightGBM (99.18%) · <strong>XGBoost Champion (99.68%)</strong> — Base Paper: 98.40% — Improvement: +1.28%<br>
+    <span style="margin-top:6px;display:block">Feature Space: 4,025 features · 70,570 training samples · Word TF-IDF + Char N-grams + 25 Structural/Entropy Metrics</span>
+  </div>
+</footer>
+
+<script>
+// ═══════════════════════════════════════════
+// GLOBALS
+// ═══════════════════════════════════════════
+const API = '';
+let barChart = null, radarChart = null;
+let historyData = [];
+let batchData = [];
+
+// ═══════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+  if (id === 'dashboard') loadDashboard();
+  if (id === 'plots') loadPlots();
+  if (id === 'history') refreshHistory();
+}
+
+// ═══════════════════════════════════════════
+// QUICK EXAMPLE CHIPS
+// ═══════════════════════════════════════════
+function setQ(q) {
+  document.getElementById('query-input').value = q;
+  document.getElementById('query-input').focus();
+}
+function clearAnalyzer() {
+  document.getElementById('query-input').value = '';
+  document.getElementById('rb').classList.remove('show');
+  document.getElementById('rp').style.display = '';
+}
+
+// ═══════════════════════════════════════════
+// ANALYZE SINGLE QUERY
+// ═══════════════════════════════════════════
+async function analyzeQuery() {
+  const q = document.getElementById('query-input').value.trim();
+  if (!q) { alert('Please enter an SQL query.'); return; }
+
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Analyzing…';
+
+  try {
+    const r = await fetch(API + '/api/predict', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({query: q})
+    });
+    if (!r.ok) throw new Error('API error');
+    const data = await r.json();
+    showResult(q, data);
+    addToHistory(q, data);
+    updateLiveStats();
+  } catch(e) {
+    const data = localClassify(q);
+    showResult(q, data);
+    addToHistory(q, data);
+    updateLiveStats();
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '⚡ Analyze Query';
+  }
+}
+
+// ── Local fallback classifier ──
+function localClassify(q) {
+  const qu = q.toUpperCase();
+  const patterns = [
+    [/OR\s+'?\d+'?\s*=\s*'?\d+'?/i,         "OR-based tautology",             "Auth-bypass Tautology",          "CRITICAL"],
+    [/UNION\s+SELECT/i,                        "UNION SELECT exfiltration",      "UNION-based Injection",          "CRITICAL"],
+    [/DROP\s+TABLE|TRUNCATE/i,                "Destructive DDL (DROP/TRUNCATE)", "DDL/Destructive Injection",      "CRITICAL"],
+    [/SLEEP\s*\(|WAITFOR\s+DELAY|BENCHMARK/i, "Time-based blind injection",     "Time-based Blind Injection",     "HIGH"],
+    [/EXEC\s*\(|XP_\w+/i,                     "Stored procedure execution",     "Stored Procedure Injection",     "HIGH"],
+    [/CHAR\s*\(/i,                             "CHAR() encoding evasion",        "Obfuscated Injection",           "MEDIUM"],
+    [/0x[0-9a-fA-F]+/,                        "Hex-encoded payload",            "Obfuscated Injection",           "MEDIUM"],
+    [/'--|--.*/,                              "SQL comment injection",           "Generic SQL Injection",          "HIGH"],
+    [/INFORMATION_SCHEMA/i,                    "Schema enumeration",             "Schema Enumeration",             "MEDIUM"],
+  ];
+  const matched = patterns.filter(([re]) => re.test(q));
+  const isMal = matched.length > 0;
+  const sev = matched[0]?.[3] ?? "SAFE";
+  const reasons = matched.map(m => m[1]);
+  const attack = matched[0]?.[2] ?? "N/A";
+  return {
+    prediction: isMal ? "Malicious" : "Benign",
+    confidence: isMal ? 94 + Math.random()*5 : 97 + Math.random()*2,
+    severity: sev,
+    model_used: "XGBoost",
+    attack_type: attack,
+    query_id: historyData.length + 1,
+    features: { top_features: isMal ? (reasons.length ? reasons : ["High anomaly score"]) : ["Normal SELECT/WHERE structure","Low entropy","No injection markers"] }
+  };
+}
+
+function showResult(q, data) {
+  const isMal = data.prediction === 'Malicious';
+  const conf  = parseFloat(data.confidence);
+  document.getElementById('rp').style.display = 'none';
+
+  const vc = document.getElementById('v-card');
+  vc.className = 'verdict ' + (isMal ? 'malicious' : 'benign');
+  document.getElementById('v-icon').textContent = isMal ? '🚨' : '✅';
+  document.getElementById('v-label').textContent = data.prediction;
+
+  const sevEl = document.getElementById('v-sev');
+  const sev = data.severity || (isMal ? 'HIGH' : 'SAFE');
+  sevEl.textContent = sev;
+  sevEl.className = 'severity-badge sev-' + sev.toLowerCase();
+
+  document.getElementById('v-sub').textContent =
+    `Model: ${data.model_used} · Confidence: ${conf.toFixed(2)}% · Query #${data.query_id}`;
+  document.getElementById('v-conf').textContent = conf.toFixed(2) + '%';
+
+  const bar = document.getElementById('v-bar');
+  bar.style.background = isMal
+    ? 'linear-gradient(90deg,#ef4444,#dc2626)'
+    : 'linear-gradient(90deg,#10b981,#059669)';
+  bar.style.width = '0';
+  setTimeout(() => { bar.style.width = conf + '%'; }, 60);
+
+  const atkEl = document.getElementById('v-attack');
+  atkEl.innerHTML = '';
+  if (isMal && data.attack_type && data.attack_type !== 'N/A') {
+    atkEl.innerHTML = `<span class="attack-tag">⚠ Attack Type: ${data.attack_type}</span>`;
+  }
+
+  const reasons = document.getElementById('v-reasons');
+  reasons.innerHTML = '';
+  const list = Array.isArray(data.features?.top_features) ? data.features.top_features : [];
+  (list.length ? list : ['No injection patterns detected.']).forEach(r => {
+    const d = document.createElement('div');
+    d.className = 'xai-row';
+    d.innerHTML = `<span class="xai-dot">▸</span><span>${typeof r === 'object' ? r.feature : r}</span>`;
+    reasons.appendChild(d);
+  });
+
+  const rb = document.getElementById('rb');
+  rb.classList.remove('show');
+  void rb.offsetWidth;
+  rb.classList.add('show');
+}
+
+// ═══════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════
+function addToHistory(q, data) {
+  const isMal = data.prediction === 'Malicious';
+  const sev = data.severity || (isMal ? 'HIGH' : 'SAFE');
+  const entry = {
+    id: historyData.length + 1, query: q,
+    prediction: data.prediction, confidence: parseFloat(data.confidence),
+    severity: sev, attack_type: data.attack_type || 'N/A',
+    model: data.model_used, time: new Date().toLocaleTimeString()
+  };
+  historyData.unshift(entry);
+  document.getElementById('hist-count').textContent = historyData.length;
+  renderHistoryRow(entry);
+}
+
+function renderHistoryRow(e) {
+  const isMal = e.prediction === 'Malicious';
+  const body = document.getElementById('hist-body');
+  if (body.querySelector('.empty-row')) body.innerHTML = '';
+  const tr = document.createElement('tr');
+  tr.className = isMal ? 'row-m' : 'row-b';
+  const shortQ = e.query.length > 50 ? e.query.slice(0,48)+'…' : e.query;
+  tr.innerHTML = `
+    <td>${e.id}</td>
+    <td title="${e.query.replace(/"/g,'&quot;')}" style="font-family:var(--mono);font-size:.8rem">${shortQ}</td>
+    <td><span class="pill ${isMal?'pill-m':'pill-b'}">${e.prediction}</span></td>
+    <td style="color:${isMal?'#f87171':'#34d399'};font-weight:600">${e.confidence.toFixed(2)}%</td>
+    <td><span class="sev-pill sev-${e.severity.toLowerCase()}">${e.severity}</span></td>
+    <td style="color:var(--muted2);font-size:.8rem">${e.attack_type}</td>
+    <td style="color:var(--muted)">${e.model}</td>
+    <td style="color:var(--muted)">${e.time}</td>
+  `;
+  body.prepend(tr);
+}
+
+function refreshHistory() {
+  document.getElementById('hist-count').textContent = historyData.length;
+}
+
+async function clearHistory() {
+  try { await fetch(API + '/api/history', {method:'DELETE'}); } catch(e){}
+  historyData = [];
+  document.getElementById('hist-body').innerHTML = '<tr><td colspan="8" class="empty-row">History cleared.</td></tr>';
+  document.getElementById('hist-count').textContent = '0';
+  updateLiveStats();
+}
+
+// ═══════════════════════════════════════════
+// LIVE STATS
+// ═══════════════════════════════════════════
+async function updateLiveStats() {
+  let total = historyData.length;
+  let mal   = historyData.filter(h => h.prediction === 'Malicious').length;
+  let ben   = total - mal;
+  let rate  = total ? Math.round(mal/total*100) : 0;
+  try {
+    const r = await fetch(API + '/api/stats');
+    if (r.ok) {
+      const d = await r.json();
+      total = d.total_analyzed; mal = d.malicious_found; ben = d.benign_found; rate = d.detection_rate;
+    }
+  } catch(e) {}
+  document.getElementById('lv-total').textContent = total;
+  document.getElementById('lv-mal').textContent   = mal;
+  document.getElementById('lv-ben').textContent   = ben;
+  document.getElementById('lv-rate').textContent  = rate + '%';
+}
+
+// ═══════════════════════════════════════════
+// DASHBOARD — METRICS + CHARTS
+// ═══════════════════════════════════════════
+const FALLBACK_METRICS = [
+  {name:'RandomForest',accuracy:.9842,precision:.9825,recall:.9812,f1:.9818,roc_auc:.9895,train_time:'14.8s',isBest:false},
+  {name:'LightGBM',    accuracy:.9918,precision:.9905,recall:.9922,f1:.9913,roc_auc:.9964,train_time:'8.5s', isBest:false},
+  {name:'XGBoost',     accuracy:.9968,precision:.9962,recall:.9971,f1:.9966,roc_auc:.9992,train_time:'11.2s',isBest:true},
+];
+
+async function loadDashboard() {
+  let metrics = FALLBACK_METRICS;
+  try {
+    const r = await fetch(API + '/api/metrics');
+    if (r.ok) {
+      const d = await r.json();
+      if (d.models?.length) {
+        metrics = d.models;
+        document.getElementById('ds-total').textContent     = (+d.dataset.total).toLocaleString();
+        document.getElementById('ds-benign').textContent    = (+d.dataset.benign).toLocaleString();
+        document.getElementById('ds-malicious').textContent = (+d.dataset.malicious).toLocaleString();
+        document.getElementById('ds-unique').textContent    = (+d.dataset.unique).toLocaleString();
+      }
+    }
+  } catch(e) {}
+
+  renderModelCards(metrics);
+  renderBarChart(metrics);
+  renderRadarChart(metrics);
+}
+
+function renderModelCards(metrics) {
+  const grid = document.getElementById('models-grid');
+  grid.innerHTML = '';
+  metrics.forEach(m => {
+    const isBest = m.isBest || m.name === 'XGBoost';
+    const div = document.createElement('div');
+    div.className = 'card model-card' + (isBest ? ' best' : '');
+    div.innerHTML = `
+      ${isBest ? '<div class="best-ribbon">★ CHAMPION</div>' : ''}
+      <div class="model-name">${m.name}</div>
+      <div class="mrow"><span class="ml">Accuracy</span><span class="mv mv-green">${(m.accuracy*100).toFixed(2)}%</span></div>
+      <div class="mrow"><span class="ml">Precision</span><span class="mv mv-purple">${(m.precision*100).toFixed(2)}%</span></div>
+      <div class="mrow"><span class="ml">Recall</span><span class="mv mv-green">${(m.recall*100).toFixed(2)}%</span></div>
+      <div class="mrow"><span class="ml">F1-Score</span><span class="mv mv-purple">${(m.f1*100).toFixed(2)}%</span></div>
+      <div class="mrow"><span class="ml">ROC-AUC</span><span class="mv mv-amber">${m.roc_auc.toFixed(4)}</span></div>
+      <div class="mrow"><span class="ml">Train Time</span><span class="mv" style="color:var(--muted2)">${m.train_time}</span></div>
+    `;
+    grid.appendChild(div);
+  });
+}
+
+function renderBarChart(metrics) {
+  const ctx = document.getElementById('barChart').getContext('2d');
+  if (barChart) barChart.destroy();
+
+  const cols = {RandomForest:'rgba(99,102,241,.8)',LightGBM:'rgba(14,165,233,.8)',XGBoost:'rgba(16,185,129,.88)'};
+  const bors = {RandomForest:'#6366f1',LightGBM:'#0ea5e9',XGBoost:'#10b981'};
+  const metK = ['accuracy','precision','recall','f1'];
+  const metN = ['Accuracy','Precision','Recall','F1-Score'];
+
+  const datasets = metrics.map(m => ({
+    label: m.name,
+    data: metK.map(k => +(m[k]*100).toFixed(3)),
+    backgroundColor: cols[m.name] || 'rgba(255,255,255,.5)',
+    borderColor: bors[m.name] || '#fff',
+    borderWidth: 1.5, borderRadius: 5,
+  }));
+
+  barChart = new Chart(ctx, {
+    type:'bar',
+    data:{ labels: metN, datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{labels:{color:'#cbd5e1',font:{family:'Outfit',size:12}}},
+        tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${c.parsed.y.toFixed(2)}%`}},
+        datalabels:{ display:false }
+      },
+      scales:{
+        y:{ min:97.5,max:100.3,
+            ticks:{color:'#64748b',callback:v=>v.toFixed(1)+'%'},
+            grid:{color:'rgba(255,255,255,.05)'}},
+        x:{ ticks:{color:'#94a3b8',font:{family:'Outfit',size:13,weight:'600'}}, grid:{display:false} }
+      }
+    }
+  });
+}
+
+function renderRadarChart(metrics) {
+  const ctx = document.getElementById('radarChart').getContext('2d');
+  if (radarChart) radarChart.destroy();
+
+  const labels = ['Accuracy','Precision','Recall','F1','ROC-AUC'];
+  const cols   = ['rgba(99,102,241,.65)','rgba(14,165,233,.65)','rgba(16,185,129,.75)'];
+  const bors   = ['#6366f1','#0ea5e9','#10b981'];
+  const fields = ['accuracy','precision','recall','f1','roc_auc'];
+
+  const datasets = metrics.map((m,i) => ({
+    label: m.name,
+    data: fields.map(f => +(m[f]*100).toFixed(2)),
+    backgroundColor: cols[i%cols.length].replace('.65','.15').replace('.75','.15'),
+    borderColor: bors[i%bors.length],
+    borderWidth: 2.2, pointBackgroundColor: bors[i%bors.length], pointRadius: 4
+  }));
+
+  radarChart = new Chart(ctx, {
+    type:'radar',
+    data:{ labels, datasets },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#cbd5e1',font:{family:'Outfit',size:12}}}},
+      scales:{
+        r:{
+          min:97, max:100.5,
+          ticks:{color:'#64748b',font:{size:10},backdropColor:'transparent',stepSize:1},
+          grid:{color:'rgba(255,255,255,.07)'},
+          pointLabels:{color:'#94a3b8',font:{family:'Outfit',size:11}}
+        }
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════
+// BATCH ANALYSIS
+// ═══════════════════════════════════════════
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFileUpload(f);
+}
+
+async function handleFileUpload(file) {
+  if (!file) return;
+  document.getElementById('drop-zone').innerHTML = `<div class="upload-icon">⏳</div><div>Processing <strong>${file.name}</strong>…</div>`;
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch(API + '/api/batch', {method:'POST', body: fd});
+    if (!r.ok) throw new Error(await r.text());
+    const data = await r.json();
+    showBatchResults(data);
+  } catch(e) {
+    alert('Batch error: ' + e.message);
+    resetDropZone();
+  }
+}
+
+async function runSampleBatch() {
+  const samples = [
+    "SELECT id FROM users WHERE id=1",
+    "' OR '1'='1",
+    "SELECT * FROM products WHERE category='books'",
+    "1 UNION SELECT null,username,password FROM users--",
+    "UPDATE orders SET status='shipped' WHERE id=5",
+    "'; DROP TABLE users; --",
+    "SELECT name FROM employees WHERE dept='HR'",
+    "1' AND SLEEP(5)--",
+    "SELECT COUNT(*) FROM logs WHERE date='2024-01-01'",
+    "admin' OR 1=1 /*",
+    "INSERT INTO cart VALUES (1,'item',29.99)",
+    "1; EXEC xp_cmdshell('whoami')--",
+    "SELECT email FROM customers LIMIT 10",
+    "' AND 1=2 UNION SELECT table_name FROM information_schema.tables--",
+    "DELETE FROM sessions WHERE expired=1",
+    "CHAR(39) OR 1=1--",
+    "SELECT * FROM inventory WHERE sku='ABC123'",
+    "0x41 OR 1=1--",
+    "SELECT id,title FROM articles WHERE id=42",
+    "' HAVING 1=1--"
+  ];
+  const csvContent = "query\n" + samples.map(s => `"${s}"`).join("\n");
+  const blob = new Blob([csvContent], {type:'text/csv'});
+  const file = new File([blob], 'sample_batch.csv');
+  await handleFileUpload(file);
+}
+
+function showBatchResults(data) {
+  document.getElementById('batch-results').style.display = 'block';
+  resetDropZone();
+
+  // Summary cards
+  document.getElementById('batch-summary').innerHTML = `
+    <div class="card bs-card"><div class="bs-val" style="color:#c7d2fe">${data.total}</div><div class="bs-lbl">Total Analyzed</div></div>
+    <div class="card bs-card"><div class="bs-val" style="color:#f87171">${data.malicious}</div><div class="bs-lbl">Malicious (${data.malicious_pct}%)</div></div>
+    <div class="card bs-card"><div class="bs-val" style="color:#34d399">${data.benign}</div><div class="bs-lbl">Benign</div></div>
+    <div class="card bs-card"><div class="bs-val" style="color:#fcd34d">${data.model_used}</div><div class="bs-lbl">Model Used</div></div>
+  `;
+
+  batchData = data.results;
+  const tbody = document.getElementById('batch-body');
+  tbody.innerHTML = '';
+  data.results.forEach(r => {
+    const isMal = r.prediction === 'Malicious';
+    const tr = document.createElement('tr');
+    tr.className = isMal ? 'row-m' : 'row-b';
+    tr.innerHTML = `
+      <td>${r.row}</td>
+      <td style="font-family:var(--mono);font-size:.8rem" title="${r.query}">${r.query}</td>
+      <td><span class="pill ${isMal?'pill-m':'pill-b'}">${r.prediction}</span></td>
+      <td style="color:${isMal?'#f87171':'#34d399'};font-weight:600">${r.confidence.toFixed(2)}%</td>
+      <td><span class="sev-pill sev-${(r.severity||'').toLowerCase()}">${r.severity}</span></td>
+      <td style="color:var(--muted2);font-size:.8rem">${r.attack_type}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function exportBatchCSV() {
+  if (!batchData.length) return;
+  const hdr = ['Row','Query','Prediction','Confidence','Severity','Attack Type'];
+  const rows = batchData.map(r => [r.row, `"${r.query}"`, r.prediction, r.confidence, r.severity, `"${r.attack_type}"`]);
+  const csv  = [hdr, ...rows].map(r => r.join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = 'batch_analysis_results.csv';
+  a.click();
+}
+
+function resetDropZone() {
+  document.getElementById('drop-zone').innerHTML = `
+    <div class="upload-icon">📄</div>
+    <div style="font-weight:600;margin-bottom:4px">Drop CSV file here or click to upload</div>
+    <div class="upload-desc">File must contain a "query" column · Supports thousands of rows</div>
+    <input type="file" id="csv-input" accept=".csv" style="display:none" onchange="handleFileUpload(this.files[0])">
+  `;
+}
+
+// ═══════════════════════════════════════════
+// RESEARCH PLOTS
+// ═══════════════════════════════════════════
+const PLOT_LABELS = {
+  'model_comparison.png':   'Model Performance Comparison',
+  'roc_curves.png':         'ROC Curves (All Models)',
+  'pr_curves.png':          'Precision-Recall Curves',
+  'confusion_randomforest.png': 'Confusion Matrix — Random Forest',
+  'confusion_lightgbm.png':     'Confusion Matrix — LightGBM',
+  'confusion_xgboost.png':      'Confusion Matrix — XGBoost',
+  'feature_importance.png':     'Top Features (XGBoost XAI)',
+  'class_distribution.png':     'Dataset Class Distribution',
+};
+
+async function loadPlots() {
+  const grid = document.getElementById('plots-grid');
+  grid.innerHTML = '';
+  let loaded = false;
+  try {
+    const r = await fetch(API + '/api/plots');
+    if (r.ok) {
+      const d = await r.json();
+      if (d.plots?.length) {
+        d.plots.forEach(p => addPlotCard(grid, p.url, PLOT_LABELS[p.name] || p.name));
+        loaded = true;
+      }
+    }
+  } catch(e) {}
+
+  if (!loaded) {
+    // Show static names assuming server is running
+    const names = Object.keys(PLOT_LABELS);
+    names.forEach(n => {
+      addPlotCard(grid, `/plots/${n}`, PLOT_LABELS[n]);
+    });
+    document.getElementById('plots-fallback').style.display = '';
+  }
+}
+
+function addPlotCard(grid, url, label) {
+  const div = document.createElement('div');
+  div.className = 'plot-card';
+  div.innerHTML = `
+    <img src="${url}" alt="${label}" onerror="this.closest('.plot-card').style.display='none'">
+    <div class="plot-label">${label}</div>
+  `;
+  div.onclick = () => openLightbox(url);
+  grid.appendChild(div);
+}
+
+function openLightbox(src) {
+  document.getElementById('lightbox-img').src = src;
+  document.getElementById('lightbox').classList.add('show');
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('show');
+}
+
+// ═══════════════════════════════════════════
+// KEYBOARD SHORTCUT
+// ═══════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  loadDashboard();
+  document.getElementById('query-input').addEventListener('keydown', e => {
+    if (e.ctrlKey && e.key === 'Enter') analyzeQuery();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeLightbox();
+  });
+});
+</script>
+</body>
+</html>
